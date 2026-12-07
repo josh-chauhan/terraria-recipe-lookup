@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 type SearchItem = {
@@ -169,26 +170,40 @@ function displayType(value: string) {
     .join(", ");
 }
 
-function imageTag(name: string, image: string, className = "") {
-  return <img src={image} alt={name} className={className} onError={(e) => {
-    const target = e.currentTarget;
-    const src = target.getAttribute("src") || "";
-    if (src.endsWith(".png") && !target.dataset.triedGif) {
-      target.dataset.triedGif = "1";
-      target.src = src.slice(0, -4) + ".gif";
-      return;
-    }
-    target.style.visibility = "hidden";
-  }} />;
+function imageTag(image: string, className = "") {
+  return (
+    <Image
+      src={image}
+      alt=""
+      aria-hidden="true"
+      width={64}
+      height={64}
+      unoptimized
+      className={className}
+      onError={(event) => {
+        const target = event.currentTarget;
+        const src = target.getAttribute("src") || "";
+        if (src.endsWith(".png") && !target.dataset.triedGif) {
+          target.dataset.triedGif = "1";
+          target.src = src.slice(0, -4) + ".gif";
+          return;
+        }
+        target.style.visibility = "hidden";
+      }}
+    />
+  );
 }
 
 export default function Home() {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchItem[]>([]);
+  const [searchStatus, setSearchStatus] = useState("");
+  const [searchFailed, setSearchFailed] = useState(false);
   const [selectedItem, setSelectedItem] = useState<ItemDetail | null>(null);
   const [tree, setTree] = useState<TreeNode | null>(null);
   const [loadingItem, setLoadingItem] = useState(false);
   const [loadingTree, setLoadingTree] = useState(false);
+  const [itemError, setItemError] = useState("");
   const [healthStatus, setHealthStatus] = useState<"checking" | "ready" | "error">("checking");
   const [showWakeBanner, setShowWakeBanner] = useState(false);
   const [healthCheckAttempt, setHealthCheckAttempt] = useState(0);
@@ -256,6 +271,8 @@ export default function Home() {
     searchAbortControllerRef.current = controller;
 
     const timer = window.setTimeout(async () => {
+      setSearchStatus("Searching…");
+      setSearchFailed(false);
       try {
         const res = await fetch(`/api/search?q=${encodeURIComponent(trimmed)}`, {
           signal: controller.signal,
@@ -267,6 +284,11 @@ export default function Home() {
         if (!controller.signal.aborted) {
           markServerReady();
           setResults(items);
+          setSearchStatus(
+            items.length === 0
+              ? "No matching items found."
+              : `${items.length} ${items.length === 1 ? "suggestion" : "suggestions"} found.`,
+          );
         }
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") {
@@ -274,6 +296,8 @@ export default function Home() {
         }
         console.error("Search failed", error);
         setResults([]);
+        setSearchStatus("Search failed. Check your connection and try again.");
+        setSearchFailed(true);
       }
     }, 200);
 
@@ -287,15 +311,21 @@ export default function Home() {
     suppressSearchRef.current = true;
     setQuery(name);
     setResults([]);
+    setSearchStatus("");
+    setSearchFailed(false);
     void loadItem(name);
   };
 
   const loadItem = async (name: string) => {
     setLoadingItem(true);
+    setItemError("");
+    setSearchStatus("");
+    setSearchFailed(false);
     try {
       const res = await fetch(`/api/item/${encodeURIComponent(name)}`);
       if (!res.ok) {
         setSelectedItem(null);
+        setItemError(`Couldn’t load ${name}. Try another search or check your connection.`);
         return;
       }
       const item = (await res.json()) as ItemDetail;
@@ -305,6 +335,7 @@ export default function Home() {
     } catch (error) {
       console.error(error);
       setSelectedItem(null);
+      setItemError(`Couldn’t load ${name}. Try another search or check your connection.`);
     } finally {
       setLoadingItem(false);
     }
@@ -332,7 +363,7 @@ export default function Home() {
     if (node.base_material || (!node.recipes && !node.circular && !node.truncated)) {
       return (
         <div className="tree-node-leaf ingredient-row" key={`${node.name}-${node.amount ?? "leaf"}`}>
-          {imageTag(node.name, node.image, "tree-item-icon")}
+          {imageTag(node.image, "tree-item-icon")}
           <span>{node.name}</span>
           <span className="tree-base">base material</span>
         </div>
@@ -342,7 +373,7 @@ export default function Home() {
     if (node.circular || node.truncated) {
       return (
         <div className="ingredient-row" key={`${node.name}-${node.amount ?? "mark"}`}>
-          {imageTag(node.name, node.image, "tree-item-icon")}
+          {imageTag(node.image, "tree-item-icon")}
           <span>{node.name}</span>
           <span className="tree-base">{node.circular ? "(already shown above)" : "(tree truncated)"}</span>
         </div>
@@ -352,7 +383,7 @@ export default function Home() {
     const details = (
       <details className="tree-node" key={`${node.name}-details`} open={isRoot}>
         <summary>
-          {imageTag(node.name, node.image, "tree-item-icon")}
+          {imageTag(node.image, "tree-item-icon")}
           <span>{node.name}</span>
         </summary>
         {node.recipes?.map((recipe, index) => (
@@ -370,39 +401,27 @@ export default function Home() {
   };
 
   return (
-    <>
+    <div className="app-frame">
       <header className="site-header">
-        <h1>⛏️ Terraria Recipe Lookup</h1>
+        <div className="title-lockup">
+          <span className="title-pickaxe" aria-hidden="true">⛏️</span>
+          <h1>Terraria Recipe Lookup</h1>
+          <Image
+            src="/title-character.png"
+            alt=""
+            aria-hidden="true"
+            width={814}
+            height={888}
+            unoptimized
+            className="title-character"
+          />
+        </div>
         <p className="subtitle">Search any item to see how to craft it, what it&apos;s used in, and its full ingredient tree.</p>
       </header>
 
-      <main>
-        <aside className="jungle-tree-sidebar">
-          <img
-            src="/JungleTreeTerra.png"
-            alt="Rich Mahogany tree"
-            className="sidebar-sprite"
-          />
-          <img
-            src="/old-man-sprite.webp"
-            alt="Terraria Old Man"
-            className="sidebar-sprite"
-          />
-        </aside>
+      <a className="skip-link" href="#main-content">Skip to Main Content</a>
 
-        <aside className="right-sidebar" aria-label="World sprites">
-          <img
-            src="/merchant-sprite.png"
-            alt="Terraria Merchant"
-            className="sidebar-sprite merchant-sprite"
-          />
-          <img
-            src="/hallow-tree.webp"
-            alt="Hallow Tree"
-            className="sidebar-sprite hallow-tree-sprite"
-          />
-        </aside>
-
+      <main id="main-content" tabIndex={-1}>
         <div className="page-content">
           {(showWakeBanner || healthStatus === "error") && healthStatus !== "ready" && (
             <div
@@ -423,7 +442,7 @@ export default function Home() {
                     type="button"
                     onClick={() => setHealthCheckAttempt((attempt) => attempt + 1)}
                   >
-                    Retry
+                    Retry Connection
                   </button>
                 </>
               )}
@@ -431,39 +450,62 @@ export default function Home() {
           )}
 
           <div className="search-wrap">
+            <label className="sr-only" htmlFor="search-input">Search Terraria items</label>
             <input
               id="search-input"
+              name="item-search"
               type="text"
+              aria-describedby="search-status"
               value={query}
               onChange={(event) => {
                 const nextQuery = event.target.value;
                 setQuery(nextQuery);
-                if (!nextQuery.trim()) {
-                  setResults([]);
-                }
+                setResults([]);
+                setSearchStatus("");
+                setSearchFailed(false);
               }}
-              placeholder="Search an item, e.g. Muramasa, Iron Anvil, Zenith..."
+              placeholder="Search an item, e.g. Muramasa, Iron Anvil, Zenith…"
               autoComplete="off"
             />
 
+            <p
+              id="search-status"
+              className={
+                searchFailed
+                  ? "search-error"
+                  : searchStatus === "No matching items found."
+                    ? "search-empty"
+                    : "sr-only"
+              }
+              role="status"
+            >
+              {searchStatus}
+            </p>
+
             {results.length > 0 && query.trim() && (
-              <div id="search-results" className="search-results">
+              <ul id="search-results" className="search-results" aria-label="Search suggestions">
                 {results.map((item) => (
-                  <div
-                    key={item.name}
-                    className="search-result-item"
-                    onClick={() => selectSearchItem(item.name)}
-                  >
-                    {imageTag(item.name, item.image, "search-item-img")}
-                    <span>{item.name}</span>
-                    {item.type ? <span className="type">{displayType(item.type)}</span> : null}
-                  </div>
+                  <li key={item.name}>
+                    <button
+                      className="search-result-item"
+                      type="button"
+                      onClick={() => selectSearchItem(item.name)}
+                    >
+                      {imageTag(item.image, "search-item-img")}
+                      <span className="search-result-name">{item.name}</span>
+                      {item.type ? <span className="type">{displayType(item.type)}</span> : null}
+                    </button>
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
           </div>
 
-          {!selectedItem && !loadingItem && (
+          {loadingItem && <p className="loading-message muted" role="status">Loading {query}…</p>}
+
+          {itemError && <p className="item-error" role="alert">{itemError}</p>}
+
+          {!selectedItem && !loadingItem && !itemError && (
             <div className="empty-state">
               <p>Start typing above to look up an item.</p>
             </div>
@@ -473,9 +515,9 @@ export default function Home() {
             <div className="item-panel">
             <div className="item-content">
               <div className="item-header">
-                {imageTag(selectedItem.name, selectedItem.image, "item-header-img")}
+                {imageTag(selectedItem.image, "item-header-img")}
                 <div>
-                  <h3>{selectedItem.name}</h3>
+                  <h2>{selectedItem.name}</h2>
                   <div className="item-meta">
                     {selectedItem.type && (
                       <span className="item-meta-chip">
@@ -517,11 +559,20 @@ export default function Home() {
                       </div>
                       {recipe.ingredients.map((ingredient) => (
                         <div className="ingredient-row" key={`${ingredient.name}-${ingredient.amount ?? "mat"}`}>
-                          {imageTag(ingredient.name, ingredient.image, "ingredient-icon")}
-                          <span className="amount">{ingredient.amount}x</span>
-                          <a href="#" onClick={(event) => { event.preventDefault(); setQuery(ingredient.name); void loadItem(ingredient.name); }}>
+                          {imageTag(ingredient.image, "ingredient-icon")}
+                          {ingredient.amount != null && (
+                            <span className="amount">{ingredient.amount}x</span>
+                          )}
+                          <button
+                            className="ingredient-lookup"
+                            type="button"
+                            onClick={() => {
+                              setQuery(ingredient.name);
+                              void loadItem(ingredient.name);
+                            }}
+                          >
                             {ingredient.name}
-                          </a>
+                          </button>
                         </div>
                       ))}
                     </div>
@@ -536,10 +587,18 @@ export default function Home() {
                 ) : (
                   <div className="used-in-grid">
                     {selectedItem.used_in.map((item) => (
-                      <div className="used-in-chip" key={item.name} onClick={() => { setQuery(item.name); void loadItem(item.name); }}>
-                        {imageTag(item.name, item.image, "used-item-icon")}
+                      <button
+                        className="used-in-chip"
+                        type="button"
+                        key={item.name}
+                        onClick={() => {
+                          setQuery(item.name);
+                          void loadItem(item.name);
+                        }}
+                      >
+                        {imageTag(item.image, "used-item-icon")}
                         <span>{item.name}</span>
-                      </div>
+                      </button>
                     ))}
                   </div>
                 )}
@@ -549,11 +608,11 @@ export default function Home() {
                 <h2>Full Ingredient Tree</h2>
                 <p className="hint">Expand to see raw materials needed all the way down.</p>
                 {loadingTree ? (
-                  <p className="muted">Loading tree...</p>
+                  <p className="muted" role="status">Loading Tree…</p>
                 ) : tree ? (
                   renderTreeNode(tree, true)
                 ) : (
-                  <p className="muted">Could not load the crafting tree.</p>
+                  <p className="muted">Couldn’t load the crafting tree. Try selecting the item again.</p>
                 )}
               </section>
             </div>
@@ -580,6 +639,6 @@ export default function Home() {
           <span>@josh-chauhan</span>
         </a>
       </footer>
-    </>
+    </div>
   );
 }

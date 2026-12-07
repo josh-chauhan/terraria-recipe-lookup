@@ -6,3 +6,7 @@ __pycache__/
 .env
 .env.*
 !.env.example
+
+# Installed agent skills
+/.agents/skills/
+/skills-lock.json
