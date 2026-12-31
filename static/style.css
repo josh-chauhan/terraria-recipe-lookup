@@ -98,6 +98,15 @@ main {
     3px 3px 6px rgba(0,0,0,0.6);
 }
 
+.title-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  object-fit: contain;
+  transform: scaleX(-1);
+  vertical-align: -0.15em;
+}
+
 .subtitle {
   color: var(--text-dim2);
   margin: 0 auto;
