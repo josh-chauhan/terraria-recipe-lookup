@@ -91,8 +91,7 @@ It was very quick to make in an abstract language like Python, Flask being light
 
 ### Decision
 
-Use Flask to provide the HTTP API hosted on Render and retain support for
-serving the legacy static interface. The same Flask app can also run as part
+Use Flask to provide the HTTP API hosted on Render. The same Flask app can also run as part
 of the local Docker Compose setup.
 
 ### Consequences
@@ -140,8 +139,7 @@ same-origin paths.
 
 ### Alternatives considered
 
-- **Static HTML/CSS/JavaScript:** Would be simpler to deploy and is still
-  represented by the legacy interface, but offers less structure for the
+- **Static HTML/CSS/JavaScript:** Would be simpler to deploy, but offers less structure for the
   current interactive UI.
 - **A different React framework or a client-side bundler:** Could also build
   the interface. Next.js was selected for its established React app structure

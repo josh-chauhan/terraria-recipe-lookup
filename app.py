@@ -3,7 +3,7 @@
 Flask backend for the Terraria Recipe Lookup app.
 
 Reads from the local terraria.db SQLite file (built by scraper.py) and
-exposes a small JSON API consumed by static/app.js.
+exposes a small JSON API consumed by the Next.js frontend.
 """
 
 import os
@@ -11,7 +11,7 @@ import sqlite3
 import urllib.parse
 
 import requests
-from flask import Flask, Response, jsonify, request, send_from_directory
+from flask import Flask, Response, jsonify, request
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "terraria.db")
 WIKI_FILE_PATH = "https://terraria.wiki.gg/wiki/Special:FilePath/" # Renowned wiki for the game, common grounds for info of the game on the web
@@ -19,7 +19,7 @@ WIKI_IMAGE_HEADERS = {
     "User-Agent": "TerrariaRecipeLookup/1.0 (personal/educational project)" # Passes requester as personal project use to the Wiki
 }
 
-app = Flask(__name__, static_folder="static", static_url_path="")
+app = Flask(__name__)
 
 
 def get_db():
@@ -128,19 +128,6 @@ def fetch_used_in(conn, name):
         for r in rows
     ]
 
-@app.route('/craft_site_icon.png')
-def favicon():
-    return send_from_directory (
-        os.path.join(app.root_path, 'static'), 
-        'craft_site_icon.png',  
-        mimetype='image/png' ,
-        max_age=0,
-    )
-
-@app.route('/favicon.ico')
-def favicon_fallback():
-    return favicon()
-
 
 @app.route("/api/image/<path:filename>")
 def proxy_image(filename):
@@ -164,11 +151,6 @@ def proxy_image(filename):
         content_type=upstream.headers.get("Content-Type", "application/octet-stream"),
         headers={"Cache-Control": "public, max-age=86400"},
     )
-
-
-@app.route("/")
-def index():
-    return app.send_static_file("index.html")
 
 
 @app.route("/api/health")
@@ -228,15 +210,6 @@ def item_detail(name):
     }
     conn.close()
     return jsonify(result)
-
-
-@app.route("/ANDYB.ttf")
-def andy_font():
-    return send_from_directory(
-        os.path.join(app.root_path, "frontend", "public"),
-        "ANDYB.ttf",
-        mimetype="font/ttf",
-    )
 
 
 @app.route("/api/tree/<path:name>")

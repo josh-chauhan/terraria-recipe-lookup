@@ -152,9 +152,13 @@ main {
 
 .title-pickaxe {
   justify-self: end;
+  width: auto;
+  height: 1em;
+  transform: scaleX(-1);
   font-size: clamp(2.6rem, 5vw, 3.8rem);
   line-height: 1;
-  filter: drop-shadow(2px 3px 0 #263d77) drop-shadow(0 0 8px rgba(255, 210, 74, 0.45));
+  /* negative x: the flip above mirrors the shadow too */
+  filter: drop-shadow(-2px 3px 0 #263d77) drop-shadow(0 0 8px rgba(255, 210, 74, 0.45));
 }
 
 .title-character {

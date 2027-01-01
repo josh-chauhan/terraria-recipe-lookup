@@ -98,7 +98,7 @@ pip install -r requirements.txt
 python app.py
 ```
 
-Visit http://localhost:5000. If `DATABASE_URL` or `PGHOST` is configured, the
+The API is available at http://localhost:5000/api/health. If `DATABASE_URL` or `PGHOST` is configured, the
 Flask API uses PostgreSQL instead of the local SQLite file.
 
 ## Refresh the source dataset

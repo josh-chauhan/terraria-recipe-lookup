@@ -9,8 +9,6 @@ COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app.py migrate_sqlite_to_postgres.py terraria.db ./
-COPY static ./static
-COPY frontend/public/ANDYB.ttf ./frontend/public/ANDYB.ttf
 
 EXPOSE 5000
 

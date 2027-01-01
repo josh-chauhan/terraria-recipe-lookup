@@ -404,7 +404,15 @@ export default function Home() {
     <div className="app-frame">
       <header className="site-header">
         <div className="title-lockup">
-          <span className="title-pickaxe" aria-hidden="true">⛏️</span>
+          <Image
+            src="/picksaw_sprite.png"
+            alt=""
+            aria-hidden="true"
+            width={598}
+            height={598}
+            unoptimized
+            className="title-pickaxe"
+          />
           <h1>Terraria Recipe Lookup</h1>
           <Image
             src="/title-character.png"
