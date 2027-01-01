@@ -18,12 +18,18 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    command: sh -c "python migrate_sqlite_to_postgres.py && exec gunicorn --bind 0.0.0.0:5000 --threads 8 app:app"
     environment:
       PGHOST: db
       PGPORT: "5432"
       PGDATABASE: ${POSTGRES_DB:-terraria}
       PGUSER: ${POSTGRES_USER:-terraria}
       PGPASSWORD: ${POSTGRES_PASSWORD:-terraria-local-only}
+      # Accounts stay off until SECRET_KEY is set; Google is optional.
+      SECRET_KEY: ${SECRET_KEY:-}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
     depends_on:
       db:
         condition: service_healthy

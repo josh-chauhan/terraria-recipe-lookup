@@ -34,8 +34,9 @@ multi-service setup.
 
 The scraper builds or refreshes the SQLite snapshot from the Terraria Wiki's
 Cargo API. SQLite is therefore both the scraper's output and the database used
-by the current Render service. PostgreSQL is used by the Docker Compose path,
-not automatically by Vercel or Render.
+by the current Render service. PostgreSQL stores all data in the Docker Compose
+path. On the hosted site it stores only user accounts and starred items, because
+Render's free filesystem does not survive restarts.
 
 ## Decision 1: SQLite
 

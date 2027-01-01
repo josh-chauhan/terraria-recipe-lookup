@@ -10,3 +10,7 @@ __pycache__/
 # Installed agent skills
 /.agents/skills/
 /skills-lock.json
+
+AZURE.md
+frontend/AGENTS.md
+frontend/CLAUDE.md

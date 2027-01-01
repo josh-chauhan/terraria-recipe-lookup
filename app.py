@@ -13,6 +13,8 @@ import urllib.parse
 import requests
 from flask import Flask, Response, jsonify, request
 
+import accounts
+
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "terraria.db")
 WIKI_FILE_PATH = "https://terraria.wiki.gg/wiki/Special:FilePath/" # Renowned wiki for the game, common grounds for info of the game on the web
 WIKI_IMAGE_HEADERS = {
@@ -20,6 +22,13 @@ WIKI_IMAGE_HEADERS = {
 }
 
 app = Flask(__name__)
+app.config.update(
+    SECRET_KEY=os.environ.get("SECRET_KEY"),
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=accounts.FRONTEND_URL.startswith("https://"),
+    # Only send the cookie when it changes, never on cacheable responses like images.
+    SESSION_REFRESH_EACH_REQUEST=False,
+)
 
 
 def get_db():
@@ -255,6 +264,55 @@ def item_tree(name):
     tree = build(name, frozenset())
     conn.close()
     return jsonify(tree)
+
+
+@accounts.bp.route("/stars")
+def list_stars():
+    with accounts.users_db() as conn:
+        user = accounts.current_user(conn)
+        if not user:
+            return accounts.error("Sign in to see your starred items.", 401)
+        rows = conn.execute(
+            "SELECT item_name FROM stars WHERE user_id = %s ORDER BY created_at DESC",
+            (user["id"],),
+        ).fetchall()
+    return jsonify(
+        [{"name": r["item_name"], "image": image_url(r["item_name"])} for r in rows]
+    )
+
+
+@accounts.bp.route("/stars/<path:name>", methods=["PUT", "DELETE"])
+def change_star(name):
+    with accounts.users_db() as users_conn:
+        user = accounts.current_user(users_conn)
+        if not user:
+            return accounts.error("Sign in to star items.", 401)
+        if request.method == "DELETE":
+            users_conn.execute(
+                "DELETE FROM stars WHERE user_id = %s AND item_name = %s", (user["id"], name)
+            )
+            return "", 204
+
+        conn = get_db()
+        try:
+            known = execute_query(
+                conn,
+                "SELECT 1 FROM items WHERE name = ? "
+                "UNION SELECT 1 FROM recipes WHERE result_name = ?",
+                (name, name),
+            ).fetchone()
+        finally:
+            conn.close()
+        if not known:
+            return accounts.error(f'"{name}" was not found.', 404)
+        users_conn.execute(
+            "INSERT INTO stars (user_id, item_name) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+            (user["id"], name),
+        )
+    return "", 204
+
+
+app.register_blueprint(accounts.bp)
 
 
 if __name__ == "__main__":

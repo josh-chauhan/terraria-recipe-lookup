@@ -33,8 +33,7 @@ deployment paths:
 
 The current hosted path is **Vercel → Flask on Render → SQLite**. The optional
 Compose path is **SQLite snapshot → PostgreSQL → Flask API → Next.js UI**.
-PostgreSQL is not automatically used by the hosted site just because it is
-included in the repository.
+On the hosted site, PostgreSQL is used only for accounts and starred items.
 
 ## Run the full app with Docker Compose
 
@@ -100,6 +99,36 @@ python app.py
 
 The API is available at http://localhost:5000/api/health. If `DATABASE_URL` or `PGHOST` is configured, the
 Flask API uses PostgreSQL instead of the local SQLite file.
+
+## Accounts and starred items
+
+Visitors can sign in with email and password or Google, and star items.
+[`accounts.py`](./accounts.py) stores users and stars in PostgreSQL and creates
+its tables on first use. Passwords are stored only as scrypt hashes. Accounts
+stay hidden until these backend environment variables are set:
+
+| Variable | Value |
+|---|---|
+| `USERS_DATABASE_URL` | PostgreSQL URL for users and stars. Recipes keep coming from SQLite. Defaults to `DATABASE_URL` or `PGHOST`. |
+| `SECRET_KEY` | Long random value that signs session cookies. Changing it signs everyone out. |
+| `FRONTEND_URL` | Public site address, such as `https://terraria-recipe-lookup.vercel.app` |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional. Enables Google sign-in. |
+
+The hosted site keeps accounts on Supabase. In the Supabase dashboard, open
+**Connect**, choose **Session pooler** (port 5432), and use that URL with
+`?sslmode=require` added to the end as `USERS_DATABASE_URL`. Percent-encode any
+special characters in the password. The direct connection is IPv6-only on the
+free plan. The app turns on row-level security for its tables, so Supabase's
+public API can't read them.
+
+In the Google OAuth client, add `<FRONTEND_URL>/api/auth/google/callback` as an
+authorized redirect URI.
+
+Run the account tests against a throwaway PostgreSQL database:
+
+```bash
+TEST_DATABASE_URL=postgresql://... python -m unittest test_accounts
+```
 
 ## Refresh the source dataset
 
