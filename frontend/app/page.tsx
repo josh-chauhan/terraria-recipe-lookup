@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
+import SignInDialog, { type User } from "./sign-in-dialog";
 
 type SearchItem = {
   name: string;
@@ -30,6 +31,12 @@ type ItemDetail = {
   image: string;
   recipes: Recipe[];
   used_in: SearchItem[];
+};
+
+type Account = {
+  enabled: boolean;
+  google: boolean;
+  user: User | null;
 };
 
 type TreeNode = {
@@ -207,6 +214,12 @@ export default function Home() {
   const [healthStatus, setHealthStatus] = useState<"checking" | "ready" | "error">("checking");
   const [showWakeBanner, setShowWakeBanner] = useState(false);
   const [healthCheckAttempt, setHealthCheckAttempt] = useState(0);
+  const [account, setAccount] = useState<Account | null>(null);
+  const [stars, setStars] = useState<SearchItem[]>([]);
+  const [showStars, setShowStars] = useState(false);
+  const [showSignIn, setShowSignIn] = useState(false);
+  const [signInNotice, setSignInNotice] = useState("");
+  const [accountError, setAccountError] = useState("");
   const suppressSearchRef = useRef(false);
   const searchAbortControllerRef = useRef<AbortController | null>(null);
   const serverRespondedRef = useRef(false);
@@ -254,6 +267,99 @@ export default function Home() {
       window.clearTimeout(bannerTimer);
     };
   }, [healthCheckAttempt, markServerReady]);
+
+  const loadStars = useCallback(async () => {
+    try {
+      const res = await fetch("/api/stars");
+      if (!res.ok) {
+        throw new Error(`Loading stars failed with status ${res.status}`);
+      }
+      setStars((await res.json()) as SearchItem[]);
+    } catch (error) {
+      console.error(error);
+      setAccountError("Couldn’t load your starred items. Refresh to try again.");
+    }
+  }, []);
+
+  useEffect(() => {
+    const loadAccount = async () => {
+      try {
+        const res = await fetch("/api/auth/me");
+        if (!res.ok) {
+          throw new Error(`Loading account failed with status ${res.status}`);
+        }
+        const nextAccount = (await res.json()) as Account;
+        setAccount(nextAccount);
+        if (nextAccount.user) {
+          await loadStars();
+        }
+        if (new URLSearchParams(window.location.search).get("signin") === "failed") {
+          window.history.replaceState(null, "", "/");
+          setSignInNotice("Google sign-in didn’t finish. Please try again.");
+          setShowSignIn(true);
+        }
+      } catch (error) {
+        console.error(error);
+      }
+    };
+    void loadAccount();
+  }, [healthCheckAttempt, loadStars]);
+
+  const openSignIn = (notice = "") => {
+    setSignInNotice(notice);
+    setShowSignIn(true);
+  };
+
+  const handleSignedOut = () => {
+    setAccount((current) => current && { ...current, user: null });
+    setStars([]);
+    setShowStars(false);
+    setAccountError("");
+  };
+
+  const signOut = async () => {
+    try {
+      const res = await fetch("/api/auth/logout", { method: "POST" });
+      if (!res.ok) {
+        throw new Error(`Sign-out failed with status ${res.status}`);
+      }
+      handleSignedOut();
+    } catch (error) {
+      console.error(error);
+      setAccountError("Couldn’t sign you out. Please try again.");
+    }
+  };
+
+  const toggleStar = async (item: SearchItem) => {
+    if (!account?.user) {
+      openSignIn("Sign in to star items.");
+      return;
+    }
+    const starred = stars.some((star) => star.name === item.name);
+    setAccountError("");
+    try {
+      const res = await fetch(`/api/stars/${encodeURIComponent(item.name)}`, {
+        method: starred ? "DELETE" : "PUT",
+      });
+      if (res.status === 401) {
+        handleSignedOut();
+        openSignIn("You’ve been signed out. Please sign in again.");
+        return;
+      }
+      if (!res.ok) {
+        throw new Error(`Updating star failed with status ${res.status}`);
+      }
+      setStars((current) => {
+        const others = current.filter((star) => star.name !== item.name);
+        return starred ? others : [{ name: item.name, image: item.image }, ...others];
+      });
+    } catch (error) {
+      console.error(error);
+      setAccountError(`Couldn’t update the star for ${item.name}. Please try again.`);
+    }
+  };
+
+  const selectedIsStarred = stars.some((star) => star.name === selectedItem?.name);
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -308,7 +414,8 @@ export default function Home() {
   }, [query, markServerReady]);
 
   const selectSearchItem = (name: string) => {
-    suppressSearchRef.current = true;
+    // The search effect only runs, and resets this, when the query changes.
+    suppressSearchRef.current = name !== query;
     setQuery(name);
     setResults([]);
     setSearchStatus("");
@@ -403,6 +510,26 @@ export default function Home() {
   return (
     <div className="app-frame">
       <header className="site-header">
+        {account?.enabled && (
+          <div className="account-bar">
+            {account.user ? (
+              <>
+                <span className="account-email">{account.user.email}</span>
+                <button
+                  className="account-button"
+                  type="button"
+                  aria-expanded={showStars}
+                  onClick={() => setShowStars(!showStars)}
+                >
+                  ★ Starred ({stars.length})
+                </button>
+                <button className="account-button" type="button" onClick={() => void signOut()}>Sign Out</button>
+              </>
+            ) : (
+              <button className="account-button" type="button" onClick={() => openSignIn()}>Sign In</button>
+            )}
+          </div>
+        )}
         <div className="title-lockup">
           <Image
             src="/picksaw_sprite.png"
@@ -509,6 +636,30 @@ export default function Home() {
             )}
           </div>
 
+          {accountError && <p className="item-error" role="alert">{accountError}</p>}
+
+          {showStars && (
+            <section className="recipe-card" aria-label="Starred items">
+              {stars.length === 0 ? (
+                <p className="muted">No starred items yet. Open an item and press its star.</p>
+              ) : (
+                <div className="used-in-grid">
+                  {stars.map((item) => (
+                    <button
+                      className="used-in-chip"
+                      type="button"
+                      key={item.name}
+                      onClick={() => selectSearchItem(item.name)}
+                    >
+                      {imageTag(item.image, "used-item-icon")}
+                      <span>{item.name}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
           {loadingItem && <p className="loading-message muted" role="status">Loading {query}…</p>}
 
           {itemError && <p className="item-error" role="alert">{itemError}</p>}
@@ -553,6 +704,17 @@ export default function Home() {
                     )}
                   </div>
                 </div>
+                {account?.enabled && (
+                  <button
+                    className="star-button"
+                    type="button"
+                    aria-label={`Star ${selectedItem.name}`}
+                    aria-pressed={selectedIsStarred}
+                    onClick={() => void toggleStar(selectedItem)}
+                  >
+                    {selectedIsStarred ? "★" : "☆"}
+                  </button>
+                )}
               </div>
 
               <section>
@@ -628,6 +790,19 @@ export default function Home() {
           )}
         </div>
       </main>
+
+      {showSignIn && account && (
+        <SignInDialog
+          google={account.google}
+          notice={signInNotice}
+          onClose={() => setShowSignIn(false)}
+          onSignedIn={(user) => {
+            setAccount({ ...account, user });
+            setShowSignIn(false);
+            void loadStars();
+          }}
+        />
+      )}
 
       <footer>
         <p>

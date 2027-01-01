@@ -8,8 +8,9 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app.py migrate_sqlite_to_postgres.py terraria.db ./
+COPY app.py accounts.py migrate_sqlite_to_postgres.py terraria.db ./
 
 EXPOSE 5000
 
-CMD ["sh", "-c", "python migrate_sqlite_to_postgres.py && exec gunicorn --bind 0.0.0.0:5000 app:app"]
+# Threads keep slow wiki image requests from blocking searches.
+CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--threads", "8", "app:app"]
